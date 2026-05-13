@@ -1,0 +1,3649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Freight Tracker — Live Shipment Management</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+/* =========================================================
+   DESIGN TOKENS
+   ========================================================= */
+:root {
+  --bg: #f4f3ee;
+  --bg-sidebar: #ebe9e1;
+  --bg-elevated: #ffffff;
+  --bg-detail: #faf9f5;
+  --bg-card: #ffffff;
+  --surface-hover: rgba(0, 0, 0, 0.04);
+  --surface-active: rgba(0, 0, 0, 0.07);
+  --text: #1a1d23;
+  --text-muted: #5c6068;
+  --text-subtle: #8a8e96;
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --accent: #2c4a6b;
+  --accent-soft: #d4dde8;
+  --accent-deeper: #1c3553;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.1);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --font-display: 'Bricolage Grotesque', serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --status-booked: #6b7280;
+  --status-pending: #d4a017;
+  --status-received: #3b82f6;
+  --status-transit: #06b6d4;
+  --status-arrived: #8b5cf6;
+  --status-customs: #f97316;
+  --status-delivered: #22a06b;
+  --status-hold: #dc2626;
+  --status-cancelled: #94a3b8;
+}
+
+[data-theme="dark"] {
+  --bg: #14171c;
+  --bg-sidebar: #0f1216;
+  --bg-elevated: #1d2128;
+  --bg-detail: #181c22;
+  --bg-card: #1d2128;
+  --surface-hover: rgba(255, 255, 255, 0.05);
+  --surface-active: rgba(255, 255, 255, 0.08);
+  --text: #e5e7ea;
+  --text-muted: #9ca3af;
+  --text-subtle: #6b7280;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #7fa9d4;
+  --accent-soft: #1e3149;
+  --accent-deeper: #a3c4e3;
+}
+
+/* =========================================================
+   RESET & BASE
+   ========================================================= */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.3s ease;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+input, textarea, select {
+  font-family: inherit;
+  border: none;
+  outline: none;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-subtle); background-clip: content-box; border: 2px solid transparent; }
+
+.mono { font-family: var(--font-mono); font-size: 0.9em; }
+
+/* =========================================================
+   WELCOME / SETUP SCREEN
+   ========================================================= */
+.welcome-screen {
+  position: fixed; inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  z-index: 1000;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.welcome-card {
+  background: var(--bg-elevated);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 40px;
+  max-width: 540px;
+  width: 100%;
+  border: 1px solid var(--border);
+}
+
+.welcome-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.welcome-mark {
+  width: 44px; height: 44px;
+  border-radius: 12px;
+  background: var(--accent);
+  display: grid;
+  place-items: center;
+  color: white;
+}
+
+.welcome-mark svg { width: 24px; height: 24px; }
+
+.welcome-card h1 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin-bottom: 6px;
+}
+
+.welcome-card .lead {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.55;
+  margin-bottom: 28px;
+}
+
+.welcome-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 22px;
+  padding: 4px;
+  background: var(--bg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.welcome-tab {
+  flex: 1;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: all 0.15s;
+}
+
+.welcome-tab.active {
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.welcome-tab-content { display: none; }
+.welcome-tab-content.active { display: block; }
+
+.setup-instructions {
+  background: var(--bg);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  border-left: 3px solid var(--accent);
+}
+
+.setup-instructions strong { font-weight: 600; }
+.setup-instructions ol { padding-left: 18px; margin: 6px 0; }
+.setup-instructions li { margin-bottom: 4px; }
+.setup-instructions a { color: var(--accent); font-weight: 500; text-decoration: none; }
+.setup-instructions a:hover { text-decoration: underline; }
+
+.field-group { margin-bottom: 14px; }
+
+.field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.field-input {
+  width: 100%;
+  padding: 11px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  transition: all 0.15s;
+}
+
+.field-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+
+.field-input.mono { font-family: var(--font-mono); font-size: 12.5px; }
+
+.config-paste-area {
+  width: 100%;
+  min-height: 140px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.welcome-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.btn {
+  padding: 11px 20px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: all 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent-deeper); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-secondary { color: var(--text-muted); background: var(--bg); border: 1px solid var(--border-strong); }
+.btn-secondary:hover { background: var(--surface-hover); color: var(--text); }
+
+.btn-danger { background: #dc2626; color: white; }
+.btn-danger:hover { filter: brightness(0.9); }
+
+.btn-ghost { color: var(--text-muted); }
+.btn-ghost:hover { background: var(--surface-hover); color: var(--text); }
+
+.identity-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.color-pick {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+
+.color-swatch {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.15s;
+  border: 2px solid transparent;
+}
+
+.color-swatch:hover { transform: scale(1.1); }
+.color-swatch.selected { border-color: var(--text); }
+.color-swatch.selected::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 2px solid var(--bg-elevated);
+  border-radius: 50%;
+}
+
+/* =========================================================
+   APP LAYOUT
+   ========================================================= */
+.app {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  grid-template-rows: 56px 1fr;
+  height: 100vh;
+}
+
+.app.detail-open {
+  grid-template-columns: 240px 1fr 420px;
+}
+
+/* =========================================================
+   TOP BAR
+   ========================================================= */
+.topbar {
+  grid-column: 1 / -1;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 16px;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 220px;
+}
+
+.topbar-mark {
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  background: var(--accent);
+  display: grid;
+  place-items: center;
+  color: white;
+}
+.topbar-mark svg { width: 16px; height: 16px; }
+
+.topbar-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.topbar-search {
+  flex: 1;
+  max-width: 400px;
+  position: relative;
+}
+
+.topbar-search svg {
+  position: absolute;
+  left: 12px; top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  width: 14px; height: 14px;
+}
+
+.topbar-search input {
+  width: 100%;
+  padding: 9px 14px 9px 36px;
+  background: var(--bg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  transition: all 0.15s;
+}
+
+.topbar-search input:focus {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+
+.topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.connection-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--bg);
+}
+
+.connection-badge .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--status-delivered);
+  box-shadow: 0 0 0 3px rgba(34, 160, 107, 0.15);
+}
+
+.connection-badge.local .dot { background: var(--status-pending); box-shadow: 0 0 0 3px rgba(212, 160, 23, 0.15); }
+.connection-badge.offline .dot { background: var(--status-hold); box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15); }
+
+.presence-list {
+  display: flex;
+  align-items: center;
+  margin-right: 8px;
+}
+
+.presence-avatar {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: -6px;
+  border: 2px solid var(--bg-elevated);
+  position: relative;
+  text-transform: uppercase;
+}
+
+.presence-avatar:first-child { margin-left: 0; }
+
+.presence-avatar .presence-tooltip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  background: var(--text);
+  color: var(--bg);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s, transform 0.15s;
+  text-transform: none;
+  z-index: 50;
+}
+
+.presence-avatar:hover .presence-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(4px);
+}
+
+.icon-btn {
+  width: 34px; height: 34px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition: all 0.15s;
+}
+
+.icon-btn:hover { background: var(--surface-hover); color: var(--text); }
+.icon-btn svg { width: 16px; height: 16px; }
+
+/* =========================================================
+   SIDEBAR
+   ========================================================= */
+.sidebar {
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 14px 10px;
+}
+
+.nav-section {
+  margin-bottom: 14px;
+}
+
+.nav-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-subtle);
+  padding: 10px 12px 6px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+  transition: background 0.15s;
+  user-select: none;
+  margin-bottom: 1px;
+}
+
+.nav-item:hover { background: var(--surface-hover); }
+.nav-item.active {
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+}
+
+.nav-item .nav-icon {
+  width: 17px; height: 17px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.nav-item .nav-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.user-chip:hover { background: var(--surface-hover); }
+
+.user-chip-avatar {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.user-chip-info { flex: 1; min-width: 0; }
+.user-chip-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.user-chip-email {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* =========================================================
+   MAIN CONTENT
+   ========================================================= */
+.main {
+  background: var(--bg);
+  overflow-y: auto;
+  padding: 28px 32px;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-title h1 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin-bottom: 4px;
+}
+
+.page-title p {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.page-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.toolbar-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+  padding-right: 4px;
+}
+
+.select-mini {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.btn-mini {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--text-muted);
+  background: transparent;
+  font-weight: 500;
+  transition: all 0.15s;
+}
+
+.btn-mini:hover { background: var(--surface-hover); color: var(--text); }
+.btn-mini.active { background: var(--accent); color: white; }
+
+/* =========================================================
+   DASHBOARD
+   ========================================================= */
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.stat-card {
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  border: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+
+.stat-card-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.stat-card-value {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.stat-card-trend {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.stat-card-icon {
+  position: absolute;
+  top: 16px; right: 16px;
+  width: 24px; height: 24px;
+  color: var(--accent);
+  opacity: 0.4;
+}
+
+.dash-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 980px) {
+  .dash-row { grid-template-columns: 1fr; }
+}
+
+.dash-panel {
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  padding: 20px;
+}
+
+.dash-panel h3 {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dash-panel h3 .small {
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.status-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.status-bar-row {
+  display: grid;
+  grid-template-columns: 130px 1fr 40px;
+  gap: 12px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.status-bar-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-bar-dot {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-bar-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+}
+
+.status-bar-fill {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+.status-bar-count {
+  text-align: right;
+  font-weight: 600;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 360px;
+  overflow-y: auto;
+  margin: -6px -8px;
+  padding: 0 4px;
+}
+
+.activity-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  line-height: 1.5;
+  transition: background 0.15s;
+  cursor: pointer;
+}
+
+.activity-item:hover { background: var(--surface-hover); }
+
+.activity-avatar {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.activity-text {
+  flex: 1;
+  color: var(--text);
+}
+
+.activity-text .who { font-weight: 600; }
+.activity-text .what { color: var(--text-muted); }
+.activity-text .ref {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.activity-time {
+  font-size: 11px;
+  color: var(--text-subtle);
+  margin-top: 3px;
+}
+
+.no-activity {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* =========================================================
+   SHIPMENT LIST / GROUPS
+   ========================================================= */
+.group-section {
+  margin-bottom: 18px;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s;
+}
+
+.group-header:hover { background: var(--surface-hover); }
+
+.group-chevron {
+  width: 18px; height: 18px;
+  display: grid;
+  place-items: center;
+  transition: transform 0.2s;
+  color: var(--text-muted);
+}
+
+.group-header.collapsed .group-chevron {
+  transform: rotate(-90deg);
+}
+
+.group-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-count {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--surface-hover);
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-weight: 500;
+}
+
+.group-section.collapsed .group-body { display: none; }
+
+.shipment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shipment-row {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  display: grid;
+  grid-template-columns: 60px 1.2fr 1fr 1fr 100px 80px auto;
+  gap: 16px;
+  align-items: center;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+}
+
+.shipment-row:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.shipment-row.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  width: fit-content;
+}
+
+.mode-pill svg { width: 11px; height: 11px; }
+
+.shipment-row .ref-block {
+  min-width: 0;
+}
+
+.shipment-row .ref-job {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shipment-row .ref-waybill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.shipment-row .route {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.shipment-row .route .city {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shipment-row .route .arrow {
+  color: var(--text-subtle);
+  flex-shrink: 0;
+}
+
+.shipment-row .parties { min-width: 0; }
+.shipment-row .parties .party-name {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shipment-row .parties .party-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.shipment-row .eta-block {
+  font-size: 12px;
+  text-align: right;
+}
+
+.shipment-row .eta-date {
+  font-weight: 500;
+}
+
+.shipment-row .eta-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+.shipment-row .eta-date.overdue { color: var(--status-hold); }
+.shipment-row .eta-date.soon { color: var(--status-pending); font-weight: 600; }
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  width: fit-content;
+}
+
+.status-pill .pill-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+}
+
+.shipment-row .row-presence {
+  display: flex;
+  align-items: center;
+}
+
+.shipment-row .row-presence .presence-avatar {
+  width: 22px; height: 22px;
+  font-size: 9px;
+  margin-left: -4px;
+  border-width: 1.5px;
+}
+
+.empty-list {
+  background: var(--bg-card);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 60px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.empty-list svg {
+  width: 56px; height: 56px;
+  opacity: 0.3;
+  margin-bottom: 14px;
+  color: var(--accent);
+}
+
+.empty-list h3 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.empty-list p {
+  font-size: 13px;
+  max-width: 320px;
+  margin: 0 auto 16px;
+  line-height: 1.5;
+}
+
+/* =========================================================
+   DETAIL PANE
+   ========================================================= */
+.detail-pane {
+  background: var(--bg-detail);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  animation: slideIn 0.25s ease;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.detail-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-header-info { min-width: 0; }
+.detail-header h2 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail-header .sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.detail-presence {
+  display: flex;
+  align-items: center;
+  padding: 4px 10px 4px 4px;
+  background: var(--bg);
+  border-radius: 99px;
+  margin-right: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  gap: 6px;
+}
+
+.detail-presence .presence-avatar {
+  width: 20px; height: 20px;
+  font-size: 9px;
+  margin-left: -3px;
+  border-width: 1.5px;
+}
+
+.detail-presence .presence-avatar:first-child { margin-left: 0; }
+
+.detail-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.detail-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-field.full { grid-column: 1 / -1; }
+
+.detail-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-field-input {
+  padding: 9px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  transition: all 0.15s;
+}
+
+.detail-field-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+
+.detail-field-input[readonly] { background: var(--bg); color: var(--text-muted); }
+
+textarea.detail-field-input {
+  min-height: 70px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+select.detail-field-input {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 8px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  padding-right: 30px;
+}
+
+.detail-section-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 16px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail-section-header:first-child { margin-top: 0; }
+
+.detail-footer {
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.detail-meta {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+  line-height: 1.4;
+}
+
+/* Activity log inside detail */
+.activity-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.activity-section h4 {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 12px;
+}
+
+.activity-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+  padding-left: 16px;
+}
+
+.activity-timeline::before {
+  content: '';
+  position: absolute;
+  left: 6px; top: 6px; bottom: 6px;
+  width: 1px;
+  background: var(--border);
+}
+
+.timeline-item {
+  position: relative;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -16px; top: 6px;
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: var(--bg-detail);
+  border: 2px solid var(--accent);
+}
+
+.timeline-item.create::before { border-color: var(--status-delivered); }
+.timeline-item.delete::before { border-color: var(--status-hold); }
+.timeline-item .who { font-weight: 600; }
+.timeline-item .what { color: var(--text-muted); }
+.timeline-item .when {
+  font-size: 11px;
+  color: var(--text-subtle);
+  margin-top: 2px;
+}
+
+.timeline-item .change {
+  background: var(--bg);
+  padding: 6px 10px;
+  border-radius: 6px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.timeline-item .change .old { color: var(--status-hold); text-decoration: line-through; }
+.timeline-item .change .new { color: var(--status-delivered); }
+
+/* =========================================================
+   MODAL — SHIPMENT FORM
+   ========================================================= */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  z-index: 100;
+  animation: fadeIn 0.2s ease;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.modal {
+  background: var(--bg-elevated);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  max-width: 720px;
+  box-shadow: var(--shadow-lg);
+  animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal-header {
+  padding: 22px 26px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-header h2 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.modal-header p {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.modal-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 12px 26px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-tab {
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+}
+
+.modal-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.modal-tab:hover { color: var(--text); }
+.modal-tab.active:hover { color: var(--accent); }
+
+.modal-body {
+  padding: 22px 26px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.modal-tab-content { display: none; }
+.modal-tab-content.active { display: block; }
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.form-field { display: flex; flex-direction: column; }
+.form-field.full { grid-column: 1 / -1; }
+
+.form-field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.form-field label.required::after {
+  content: ' *';
+  color: var(--status-hold);
+}
+
+.form-field input,
+.form-field textarea,
+.form-field select {
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  transition: all 0.15s;
+}
+
+.form-field input:focus,
+.form-field textarea:focus,
+.form-field select:focus {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+
+.form-field textarea {
+  min-height: 80px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.form-field select {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  padding-right: 34px;
+}
+
+.modal-footer {
+  padding: 16px 26px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-footer .left-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.modal-footer .right-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* =========================================================
+   STATUS MANAGER
+   ========================================================= */
+.status-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.status-row-mgr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.status-row-mgr input[type="text"] {
+  flex: 1;
+  padding: 6px 8px;
+  background: transparent;
+  font-size: 13px;
+}
+
+.color-dot-input {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: transform 0.15s;
+  flex-shrink: 0;
+}
+
+.color-dot-input:hover { transform: scale(1.15); }
+.color-dot-input.selected { border-color: var(--text); }
+
+.status-color-picker {
+  display: flex;
+  gap: 4px;
+}
+
+.btn-icon-mini {
+  width: 28px; height: 28px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition: all 0.15s;
+  flex-shrink: 0;
+}
+
+.btn-icon-mini:hover { background: var(--surface-hover); color: var(--text); }
+.btn-icon-mini.danger:hover { color: var(--status-hold); }
+.btn-icon-mini svg { width: 14px; height: 14px; }
+
+/* =========================================================
+   TOAST & POPOVER
+   ========================================================= */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--bg);
+  padding: 11px 18px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  z-index: 200;
+  box-shadow: var(--shadow-lg);
+  animation: toastIn 0.25s ease;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 20px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.toast button {
+  font-weight: 600;
+  color: var(--accent-deeper);
+  background: var(--bg);
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+[data-theme="dark"] .toast button { color: var(--accent); }
+
+.pulse-edit {
+  animation: pulseEdit 1.4s ease;
+}
+
+@keyframes pulseEdit {
+  0%, 100% { background-color: var(--bg-card); }
+  30% { background-color: var(--accent-soft); }
+}
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  .app.detail-open { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .topbar-brand { width: auto; }
+  .main { padding: 18px; }
+  .shipment-row {
+    grid-template-columns: 60px 1fr auto;
+    grid-template-rows: auto auto;
+  }
+  .shipment-row .route, .shipment-row .parties, .shipment-row .eta-block { grid-column: 1 / -1; }
+  .detail-pane { position: fixed; inset: 0; z-index: 60; }
+}
+</style>
+</head>
+<body>
+
+<!-- =============================
+     WELCOME / SETUP
+     ============================= -->
+<div class="welcome-screen" id="welcomeScreen">
+  <div class="welcome-card">
+    <div class="welcome-logo">
+      <div class="welcome-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M21 3l-7 7"/><path d="M8 21H3v-5"/><path d="M3 21l7-7"/><path d="M3 8V3h5"/><path d="M3 3l7 7"/><path d="M16 21h5v-5"/><path d="M14 14l7 7"/></svg>
+      </div>
+      <div>
+        <h1 style="font-size: 22px; margin: 0;">Freight Tracker</h1>
+        <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Live multi-user shipment management</p>
+      </div>
+    </div>
+
+    <div id="welcomeStep1">
+      <h1>Welcome aboard</h1>
+      <p class="lead">Choose how you'd like to use Freight Tracker. You can start in local mode and add Firebase later from Settings.</p>
+
+      <div class="welcome-tabs">
+        <button class="welcome-tab active" data-tab="firebase">🔗 Firebase (live multi-user)</button>
+        <button class="welcome-tab" data-tab="local">💻 Local mode (just me)</button>
+      </div>
+
+      <div class="welcome-tab-content active" data-content="firebase">
+        <div class="setup-instructions">
+          <strong>Quick setup (≈10 minutes):</strong>
+          <ol>
+            <li>Go to <a href="https://console.firebase.google.com/" target="_blank">console.firebase.google.com</a> and create a new project (free).</li>
+            <li>In the left menu, click <strong>Build → Realtime Database</strong> and create one in <em>test mode</em>.</li>
+            <li>Back in Project Overview, click the <strong>&lt;/&gt;</strong> web icon to add a web app.</li>
+            <li>Copy the <code>firebaseConfig</code> object you see and paste it below.</li>
+          </ol>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Paste your firebaseConfig here</label>
+          <textarea class="config-paste-area" id="firebaseConfigPaste" placeholder='{
+  apiKey: "...",
+  authDomain: "your-app.firebaseapp.com",
+  databaseURL: "https://your-app-default-rtdb.firebaseio.com",
+  projectId: "your-app",
+  ...
+}'></textarea>
+        </div>
+        <div class="welcome-actions">
+          <button class="btn btn-ghost" id="skipToLocal">Use local mode instead →</button>
+          <button class="btn btn-primary" id="saveFirebaseConfig">Continue</button>
+        </div>
+      </div>
+
+      <div class="welcome-tab-content" data-content="local">
+        <div class="setup-instructions">
+          <strong>Local mode</strong> stores everything in this browser only. No setup needed, but data won't sync to other people or devices. You can switch to Firebase anytime from Settings.
+        </div>
+        <div class="welcome-actions" style="justify-content: flex-end;">
+          <button class="btn btn-primary" id="useLocalMode">Continue in local mode</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="welcomeStep2" style="display: none;">
+      <h1>Who are you?</h1>
+      <p class="lead">Your name and email get attached to every change you make so the team knows who did what.</p>
+
+      <div class="identity-row">
+        <div class="field-group">
+          <label class="field-label">Display name</label>
+          <input type="text" class="field-input" id="identityName" placeholder="Jane Doe" maxlength="40" />
+        </div>
+        <div class="field-group">
+          <label class="field-label">Email</label>
+          <input type="email" class="field-input" id="identityEmail" placeholder="jane@company.com" maxlength="80" />
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">Your color</label>
+        <div class="color-pick" id="colorPick"></div>
+      </div>
+
+      <div class="welcome-actions">
+        <button class="btn btn-ghost" id="backToSetup">← Back</button>
+        <button class="btn btn-primary" id="enterApp" disabled>Enter app</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =============================
+     APP SHELL
+     ============================= -->
+<div class="app" id="app" style="display: none;">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="topbar-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M21 3l-7 7"/><path d="M8 21H3v-5"/><path d="M3 21l7-7"/></svg>
+      </div>
+      <div class="topbar-name">Freight Tracker</div>
+    </div>
+    <div class="topbar-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="text" id="globalSearch" placeholder="Search waybills, job refs, parties, destinations..." />
+    </div>
+    <div class="topbar-right">
+      <div class="presence-list" id="presenceList"></div>
+      <div class="connection-badge" id="connectionBadge"><span class="dot"></span><span id="connectionLabel">Connected</span></div>
+      <button class="icon-btn" id="themeBtn" title="Toggle theme">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <nav class="nav-section" id="navSection"></nav>
+    <div class="sidebar-footer">
+      <div class="user-chip" id="userChip"></div>
+    </div>
+  </aside>
+
+  <main class="main" id="mainContent"></main>
+</div>
+
+<script>
+/* =========================================================
+   ICONS
+   ========================================================= */
+const ICONS = {
+  dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+  ship: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4"/><path d="M12 2v3"/></svg>',
+  plane: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>',
+  all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M22 10H2"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 0 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 0 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8h0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>',
+  caret: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+  package: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8 12 13 3 8l9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  trend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>',
+  signout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+  warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
+};
+
+/* =========================================================
+   CONSTANTS
+   ========================================================= */
+const COLORS = ['#2c4a6b', '#22a06b', '#dc2626', '#d4a017', '#8b5cf6', '#06b6d4', '#f97316', '#84cc16', '#ec4899', '#0ea5e9'];
+const STATUS_COLOR_PALETTE = ['#6b7280', '#d4a017', '#3b82f6', '#06b6d4', '#8b5cf6', '#f97316', '#22a06b', '#dc2626', '#94a3b8', '#ec4899'];
+
+const DEFAULT_STATUSES = [
+  { id: 'st_booked', name: 'Booked', color: '#6b7280', order: 1 },
+  { id: 'st_docs', name: 'Documents Pending', color: '#d4a017', order: 2 },
+  { id: 'st_received', name: 'Cargo Received', color: '#3b82f6', order: 3 },
+  { id: 'st_transit', name: 'In Transit', color: '#06b6d4', order: 4 },
+  { id: 'st_arrived', name: 'Arrived', color: '#8b5cf6', order: 5 },
+  { id: 'st_customs', name: 'Customs Clearance', color: '#f97316', order: 6 },
+  { id: 'st_delivered', name: 'Delivered', color: '#22a06b', order: 7 },
+  { id: 'st_hold', name: 'On Hold', color: '#dc2626', order: 8 },
+  { id: 'st_cancelled', name: 'Cancelled', color: '#94a3b8', order: 9 },
+];
+
+const LS_KEYS = {
+  config: 'ft.firebaseConfig.v1',
+  identity: 'ft.identity.v1',
+  theme: 'ft.theme.v1',
+  localData: 'ft.localData.v1',
+  ui: 'ft.ui.v1',
+};
+
+/* =========================================================
+   STATE
+   ========================================================= */
+const state = {
+  mode: null, // 'firebase' | 'local'
+  identity: null, // { id, name, email, color }
+  firebaseConfig: null,
+  firebaseApp: null,
+  db: null,
+  isConnected: false,
+  data: {
+    shipments: {}, // id -> shipment
+    statuses: {}, // id -> status
+    activity: [], // sorted desc by timestamp
+    presence: {}, // userId -> { name, email, color, viewing, lastSeen }
+  },
+  ui: {
+    view: 'dashboard', // dashboard | sea | air | all | settings
+    groupBy: 'status',
+    selectedId: null,
+    search: '',
+    theme: 'light',
+    statusFilter: null,
+  },
+  presenceTimer: null,
+  unsubscribers: [],
+};
+
+/* =========================================================
+   STORAGE HELPERS
+   ========================================================= */
+function lsGet(key) {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+}
+function lsSet(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); }
+  catch (e) { console.warn('lsSet failed', e); }
+}
+
+function uid() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}
+
+function escapeHTML(str) {
+  if (str == null) return '';
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+/* =========================================================
+   DATE HELPERS
+   ========================================================= */
+function todayStart() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function formatDate(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatDateShort(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '—';
+  const now = new Date();
+  if (d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
+}
+
+function formatRelative(ts) {
+  if (!ts) return '';
+  const diff = Date.now() - ts;
+  if (diff < 60000) return 'just now';
+  if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+  if (diff < 86400000) return Math.floor(diff / 3600000) + 'h ago';
+  if (diff < 7 * 86400000) return Math.floor(diff / 86400000) + 'd ago';
+  return formatDateShort(ts);
+}
+
+function dateInputToTs(v) {
+  if (!v) return null;
+  const [y, m, d] = v.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d).getTime();
+}
+
+function tsToDateInput(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/* =========================================================
+   FIREBASE INTEGRATION
+   ========================================================= */
+function parseFirebaseConfig(text) {
+  // Accept JSON object or JS-style object
+  try {
+    let cleaned = text.trim();
+    // Remove `const firebaseConfig =` or similar prefix
+    cleaned = cleaned.replace(/^(const|var|let)\s+\w+\s*=\s*/, '');
+    cleaned = cleaned.replace(/;?\s*$/, '');
+    // Try JSON parse first
+    try { return JSON.parse(cleaned); } catch {}
+    // Quote unquoted keys
+    cleaned = cleaned.replace(/([{,]\s*)([a-zA-Z_$][a-zA-Z0-9_$]*)\s*:/g, '$1"$2":');
+    // Convert single quotes to double quotes carefully
+    cleaned = cleaned.replace(/:\s*'([^']*)'/g, ': "$1"');
+    return JSON.parse(cleaned);
+  } catch (e) {
+    return null;
+  }
+}
+
+function validateFirebaseConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return 'Could not parse the config.';
+  if (!cfg.apiKey) return 'Missing apiKey.';
+  if (!cfg.databaseURL && !cfg.projectId) return 'Missing databaseURL. Make sure you created a Realtime Database in your Firebase project.';
+  if (!cfg.databaseURL) {
+    cfg.databaseURL = `https://${cfg.projectId}-default-rtdb.firebaseio.com`;
+  }
+  return null;
+}
+
+async function initFirebase(config) {
+  try {
+    if (firebase.apps.length > 0) {
+      await Promise.all(firebase.apps.map(a => a.delete()));
+    }
+    state.firebaseApp = firebase.initializeApp(config);
+    state.db = firebase.database();
+
+    // Connection state
+    state.db.ref('.info/connected').on('value', snap => {
+      state.isConnected = !!snap.val();
+      updateConnectionBadge();
+      if (state.isConnected && state.identity) {
+        registerPresence();
+      }
+    });
+
+    return true;
+  } catch (e) {
+    console.error('Firebase init failed', e);
+    alert('Firebase initialization failed: ' + e.message);
+    return false;
+  }
+}
+
+function subscribeData() {
+  // Clear any previous
+  state.unsubscribers.forEach(u => { try { u(); } catch {} });
+  state.unsubscribers = [];
+
+  if (state.mode === 'firebase') {
+    // Shipments
+    const shipRef = state.db.ref('shipments');
+    const shipHandler = shipRef.on('value', snap => {
+      state.data.shipments = snap.val() || {};
+      renderAll();
+    });
+    state.unsubscribers.push(() => shipRef.off('value', shipHandler));
+
+    // Listen for child changes for live edit indicators
+    shipRef.on('child_changed', snap => {
+      const row = document.querySelector(`.shipment-row[data-id="${snap.key}"]`);
+      if (row) {
+        row.classList.remove('pulse-edit');
+        void row.offsetWidth;
+        row.classList.add('pulse-edit');
+      }
+    });
+
+    // Statuses
+    const statusRef = state.db.ref('statuses');
+    const statusHandler = statusRef.on('value', snap => {
+      const val = snap.val();
+      if (!val) {
+        // Seed defaults
+        const seed = {};
+        DEFAULT_STATUSES.forEach(s => seed[s.id] = s);
+        state.db.ref('statuses').set(seed);
+      } else {
+        state.data.statuses = val;
+        renderAll();
+      }
+    });
+    state.unsubscribers.push(() => statusRef.off('value', statusHandler));
+
+    // Activity
+    const activityRef = state.db.ref('activity').limitToLast(200);
+    const activityHandler = activityRef.on('value', snap => {
+      const val = snap.val() || {};
+      state.data.activity = Object.entries(val)
+        .map(([id, a]) => ({ id, ...a }))
+        .sort((a, b) => b.timestamp - a.timestamp);
+      renderAll();
+    });
+    state.unsubscribers.push(() => activityRef.off('value', activityHandler));
+
+    // Presence
+    const presenceRef = state.db.ref('presence');
+    const presenceHandler = presenceRef.on('value', snap => {
+      state.data.presence = snap.val() || {};
+      // Filter stale (lastSeen > 60s ago)
+      const cutoff = Date.now() - 60000;
+      Object.keys(state.data.presence).forEach(k => {
+        if (state.data.presence[k].lastSeen < cutoff) delete state.data.presence[k];
+      });
+      renderPresence();
+      renderShipmentList();
+      renderDetailPresence();
+    });
+    state.unsubscribers.push(() => presenceRef.off('value', presenceHandler));
+
+  } else {
+    // Local mode — load from localStorage
+    const saved = lsGet(LS_KEYS.localData);
+    if (saved) {
+      state.data.shipments = saved.shipments || {};
+      state.data.statuses = saved.statuses || {};
+      state.data.activity = saved.activity || [];
+    }
+    if (!state.data.statuses || Object.keys(state.data.statuses).length === 0) {
+      const seed = {};
+      DEFAULT_STATUSES.forEach(s => seed[s.id] = s);
+      state.data.statuses = seed;
+      persistLocal();
+    }
+    // Add this user to presence (only themselves)
+    state.data.presence = {
+      [state.identity.id]: {
+        name: state.identity.name,
+        email: state.identity.email,
+        color: state.identity.color,
+        lastSeen: Date.now(),
+      }
+    };
+    updateConnectionBadge();
+    renderAll();
+  }
+}
+
+function persistLocal() {
+  if (state.mode === 'local') {
+    lsSet(LS_KEYS.localData, {
+      shipments: state.data.shipments,
+      statuses: state.data.statuses,
+      activity: state.data.activity,
+    });
+  }
+}
+
+/* =========================================================
+   PRESENCE
+   ========================================================= */
+function registerPresence() {
+  if (state.mode !== 'firebase' || !state.identity) return;
+  const ref = state.db.ref('presence/' + state.identity.id);
+  ref.onDisconnect().remove();
+  updatePresence();
+  if (state.presenceTimer) clearInterval(state.presenceTimer);
+  state.presenceTimer = setInterval(updatePresence, 20000);
+}
+
+function updatePresence(viewing) {
+  if (!state.identity) return;
+  const payload = {
+    name: state.identity.name,
+    email: state.identity.email,
+    color: state.identity.color,
+    lastSeen: firebase.database.ServerValue ? firebase.database.ServerValue.TIMESTAMP : Date.now(),
+    viewing: viewing !== undefined ? viewing : state.ui.selectedId || null,
+  };
+  if (state.mode === 'firebase' && state.db) {
+    state.db.ref('presence/' + state.identity.id).set(payload).catch(e => console.warn(e));
+  }
+}
+
+/* =========================================================
+   ACTIONS — SHIPMENTS
+   ========================================================= */
+function logActivity(action, shipmentId, details = {}) {
+  const entry = {
+    userId: state.identity.id,
+    userName: state.identity.name,
+    userEmail: state.identity.email,
+    userColor: state.identity.color,
+    action,
+    shipmentId,
+    timestamp: Date.now(),
+    ...details,
+  };
+  if (state.mode === 'firebase') {
+    state.db.ref('activity').push(entry);
+  } else {
+    entry.id = uid();
+    state.data.activity.unshift(entry);
+    state.data.activity = state.data.activity.slice(0, 200);
+    persistLocal();
+  }
+}
+
+function saveShipment(shipment, isNew) {
+  const now = Date.now();
+  shipment.updatedAt = now;
+  shipment.updatedBy = state.identity.id;
+  shipment.updatedByName = state.identity.name;
+  if (isNew) {
+    shipment.createdAt = now;
+    shipment.createdBy = state.identity.id;
+    shipment.createdByName = state.identity.name;
+  }
+  if (state.mode === 'firebase') {
+    state.db.ref('shipments/' + shipment.id).set(shipment);
+  } else {
+    state.data.shipments[shipment.id] = shipment;
+    persistLocal();
+    renderAll();
+  }
+}
+
+function deleteShipment(id) {
+  const s = state.data.shipments[id];
+  if (!s) return;
+  if (!confirm(`Delete shipment ${s.jobRef || ''}? This cannot be undone.`)) return;
+
+  logActivity('delete', id, {
+    jobRef: s.jobRef,
+    summary: `Deleted ${s.mode} shipment ${s.jobRef}`,
+  });
+
+  if (state.mode === 'firebase') {
+    state.db.ref('shipments/' + id).remove();
+  } else {
+    delete state.data.shipments[id];
+    persistLocal();
+  }
+  if (state.ui.selectedId === id) state.ui.selectedId = null;
+  saveUi();
+  renderAll();
+}
+
+function diffShipments(oldS, newS) {
+  const fields = ['jobRef', 'waybill', 'mbl', 'hbl', 'mawb', 'hawb', 'status', 'origin', 'destination', 'shipper', 'consignee', 'carrier', 'etd', 'eta', 'ata', 'weight', 'pieces', 'value', 'remarks', 'containerNo', 'containerType', 'vesselName', 'voyageNumber', 'pol', 'pod', 'flightNumber', 'chargeableWeight'];
+  const changes = [];
+  fields.forEach(f => {
+    const oldVal = oldS ? oldS[f] : undefined;
+    const newVal = newS[f];
+    if ((oldVal || '') !== (newVal || '')) {
+      changes.push({ field: f, old: oldVal, new: newVal });
+    }
+  });
+  return changes;
+}
+
+/* =========================================================
+   ACTIONS — STATUSES
+   ========================================================= */
+function saveStatus(s) {
+  if (state.mode === 'firebase') {
+    state.db.ref('statuses/' + s.id).set(s);
+  } else {
+    state.data.statuses[s.id] = s;
+    persistLocal();
+    renderAll();
+  }
+}
+
+function deleteStatus(id) {
+  if (!confirm('Delete this status? Shipments using it will be moved to "Booked".')) return;
+  if (state.mode === 'firebase') {
+    state.db.ref('statuses/' + id).remove();
+    // Reassign shipments
+    Object.values(state.data.shipments).forEach(s => {
+      if (s.status === id) {
+        state.db.ref('shipments/' + s.id + '/status').set('st_booked');
+      }
+    });
+  } else {
+    delete state.data.statuses[id];
+    Object.values(state.data.shipments).forEach(s => {
+      if (s.status === id) s.status = 'st_booked';
+    });
+    persistLocal();
+    renderAll();
+  }
+}
+
+/* =========================================================
+   QUERIES
+   ========================================================= */
+function shipmentsByMode(mode) {
+  const all = Object.values(state.data.shipments);
+  if (mode === 'all') return all;
+  return all.filter(s => s.mode === mode);
+}
+
+function applySearch(list) {
+  const q = (state.ui.search || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter(s => {
+    return ['jobRef', 'waybill', 'mbl', 'hbl', 'mawb', 'hawb', 'origin', 'destination', 'shipper', 'consignee', 'carrier', 'remarks', 'containerNo', 'vesselName', 'flightNumber', 'pol', 'pod'].some(f => {
+      return (s[f] || '').toString().toLowerCase().includes(q);
+    });
+  });
+}
+
+function getStatus(id) {
+  return state.data.statuses[id] || { id, name: 'Unknown', color: '#999' };
+}
+
+function getOrderedStatuses() {
+  return Object.values(state.data.statuses || {}).sort((a, b) => (a.order || 99) - (b.order || 99));
+}
+
+function groupShipments(list, groupBy) {
+  if (groupBy === 'none') return [{ key: '__all', label: 'All shipments', items: list }];
+  const groups = {};
+  list.forEach(s => {
+    let key, label;
+    if (groupBy === 'status') {
+      const st = getStatus(s.status);
+      key = st.id;
+      label = st.name;
+    } else if (groupBy === 'carrier') {
+      key = s.carrier || '__none';
+      label = s.carrier || 'No carrier';
+    } else if (groupBy === 'destination') {
+      key = s.destination || '__none';
+      label = s.destination || 'No destination';
+    } else if (groupBy === 'origin') {
+      key = s.origin || '__none';
+      label = s.origin || 'No origin';
+    } else if (groupBy === 'consignee') {
+      key = s.consignee || '__none';
+      label = s.consignee || 'No consignee';
+    } else if (groupBy === 'etaMonth') {
+      if (!s.eta) { key = '__none'; label = 'No ETA'; }
+      else {
+        const d = new Date(s.eta);
+        key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+        label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      }
+    }
+    if (!groups[key]) groups[key] = { key, label, items: [] };
+    groups[key].items.push(s);
+  });
+
+  // Sort groups
+  let arr = Object.values(groups);
+  if (groupBy === 'status') {
+    arr.sort((a, b) => {
+      const sa = state.data.statuses[a.key];
+      const sb = state.data.statuses[b.key];
+      return (sa?.order || 99) - (sb?.order || 99);
+    });
+  } else if (groupBy === 'etaMonth') {
+    arr.sort((a, b) => a.key.localeCompare(b.key));
+  } else {
+    arr.sort((a, b) => a.label.localeCompare(b.label));
+  }
+  return arr;
+}
+
+/* =========================================================
+   RENDERING — TOP LEVEL
+   ========================================================= */
+function renderAll() {
+  renderNav();
+  renderUserChip();
+  renderPresence();
+  renderMain();
+  renderDetail();
+}
+
+function saveUi() {
+  lsSet(LS_KEYS.ui, state.ui);
+}
+
+/* =========================================================
+   RENDERING — NAV
+   ========================================================= */
+function renderNav() {
+  const all = Object.values(state.data.shipments);
+  const seaCount = all.filter(s => s.mode === 'sea').length;
+  const airCount = all.filter(s => s.mode === 'air').length;
+
+  const items = [
+    { id: 'dashboard', label: 'Dashboard', icon: ICONS.dashboard, count: null },
+    { id: 'sea', label: 'Sea Freight', icon: ICONS.ship, count: seaCount || null },
+    { id: 'air', label: 'Air Freight', icon: ICONS.plane, count: airCount || null },
+    { id: 'all', label: 'All Shipments', icon: ICONS.all, count: all.length || null },
+    { id: 'settings', label: 'Settings', icon: ICONS.settings, count: null },
+  ];
+
+  document.getElementById('navSection').innerHTML = items.map(i => `
+    <div class="nav-item ${state.ui.view === i.id ? 'active' : ''}" data-view="${i.id}">
+      <span class="nav-icon">${i.icon}</span>
+      <span>${i.label}</span>
+      ${i.count != null ? `<span class="nav-count">${i.count}</span>` : ''}
+    </div>
+  `).join('');
+
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', () => {
+      state.ui.view = el.dataset.view;
+      state.ui.selectedId = null;
+      saveUi();
+      renderAll();
+    });
+  });
+}
+
+function renderUserChip() {
+  if (!state.identity) return;
+  const initials = (state.identity.name || state.identity.email).slice(0, 2);
+  document.getElementById('userChip').innerHTML = `
+    <div class="user-chip-avatar" style="background:${state.identity.color}">${escapeHTML(initials)}</div>
+    <div class="user-chip-info">
+      <div class="user-chip-name">${escapeHTML(state.identity.name)}</div>
+      <div class="user-chip-email">${escapeHTML(state.identity.email)}</div>
+    </div>
+    <button class="btn-icon-mini" id="signOutBtn" title="Sign out">${ICONS.signout}</button>
+  `;
+  document.getElementById('signOutBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    if (confirm('Sign out? You can sign in again with the same or different details.')) {
+      localStorage.removeItem(LS_KEYS.identity);
+      cleanup();
+      location.reload();
+    }
+  });
+}
+
+function renderPresence() {
+  const others = Object.entries(state.data.presence || {})
+    .filter(([id]) => id !== state.identity.id)
+    .map(([id, p]) => ({ id, ...p }));
+  const html = others.slice(0, 5).map(u => {
+    const initials = (u.name || u.email || '?').slice(0, 2);
+    return `<div class="presence-avatar" style="background:${u.color || '#888'}">${escapeHTML(initials)}<span class="presence-tooltip">${escapeHTML(u.name || u.email)}</span></div>`;
+  }).join('');
+  const more = others.length > 5 ? `<div class="presence-avatar" style="background:var(--text-muted)">+${others.length - 5}</div>` : '';
+  document.getElementById('presenceList').innerHTML = html + more;
+}
+
+function updateConnectionBadge() {
+  const badge = document.getElementById('connectionBadge');
+  const label = document.getElementById('connectionLabel');
+  badge.classList.remove('local', 'offline');
+  if (state.mode === 'local') {
+    badge.classList.add('local');
+    label.textContent = 'Local mode';
+  } else if (state.isConnected) {
+    label.textContent = 'Connected';
+  } else {
+    badge.classList.add('offline');
+    label.textContent = 'Reconnecting…';
+  }
+}
+
+/* =========================================================
+   RENDERING — MAIN ROUTER
+   ========================================================= */
+function renderMain() {
+  const view = state.ui.view;
+  if (view === 'dashboard') renderDashboard();
+  else if (view === 'sea' || view === 'air' || view === 'all') renderShipmentPage(view);
+  else if (view === 'settings') renderSettings();
+}
+
+function renderShipmentList() {
+  // Lighter re-render only for the shipment list (used when presence changes)
+  if (state.ui.view === 'sea' || state.ui.view === 'air' || state.ui.view === 'all') {
+    const container = document.getElementById('shipmentListContainer');
+    if (container) {
+      const list = applySearch(shipmentsByMode(state.ui.view));
+      container.innerHTML = renderShipmentListHTML(list);
+      attachShipmentRowHandlers();
+    }
+  }
+}
+
+/* =========================================================
+   RENDERING — DASHBOARD
+   ========================================================= */
+function renderDashboard() {
+  const all = Object.values(state.data.shipments);
+  const active = all.filter(s => !['st_delivered', 'st_cancelled'].includes(s.status));
+  const sea = all.filter(s => s.mode === 'sea');
+  const air = all.filter(s => s.mode === 'air');
+
+  const today = todayStart();
+  const overdue = all.filter(s => s.eta && s.eta < today && !['st_delivered', 'st_cancelled'].includes(s.status));
+  const upcoming = all.filter(s => s.eta && s.eta >= today && s.eta < today + 7 * 86400000 && !['st_delivered', 'st_cancelled'].includes(s.status));
+  const delivered30 = all.filter(s => s.status === 'st_delivered' && s.updatedAt > Date.now() - 30 * 86400000);
+
+  const statusBreakdown = {};
+  active.forEach(s => {
+    statusBreakdown[s.status] = (statusBreakdown[s.status] || 0) + 1;
+  });
+  const maxStatus = Math.max(1, ...Object.values(statusBreakdown));
+
+  const html = `
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Dashboard</h1>
+        <p>Real-time overview of every shipment your team is tracking.</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn btn-primary" id="newShipmentBtn">${ICONS.plus} New Shipment</button>
+      </div>
+    </div>
+
+    <div class="dash-grid">
+      <div class="stat-card">
+        <div class="stat-card-icon">${ICONS.package}</div>
+        <div class="stat-card-label">Total shipments</div>
+        <div class="stat-card-value">${all.length}</div>
+        <div class="stat-card-trend">${active.length} active · ${delivered30.length} delivered (30d)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-icon">${ICONS.ship}</div>
+        <div class="stat-card-label">Sea freight</div>
+        <div class="stat-card-value">${sea.length}</div>
+        <div class="stat-card-trend">${sea.filter(s => !['st_delivered','st_cancelled'].includes(s.status)).length} in motion</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-icon">${ICONS.plane}</div>
+        <div class="stat-card-label">Air freight</div>
+        <div class="stat-card-value">${air.length}</div>
+        <div class="stat-card-trend">${air.filter(s => !['st_delivered','st_cancelled'].includes(s.status)).length} in motion</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-icon" style="color: var(--status-pending)">${ICONS.warning}</div>
+        <div class="stat-card-label">Needs attention</div>
+        <div class="stat-card-value" style="color: ${overdue.length ? 'var(--status-hold)' : 'var(--text)'}">${overdue.length}</div>
+        <div class="stat-card-trend">Overdue · ${upcoming.length} arriving this week</div>
+      </div>
+    </div>
+
+    <div class="dash-row">
+      <div class="dash-panel">
+        <h3>Status breakdown <span class="small">${active.length} active</span></h3>
+        <div class="status-breakdown">
+          ${getOrderedStatuses().map(st => {
+            const count = statusBreakdown[st.id] || 0;
+            const pct = (count / maxStatus) * 100;
+            return `
+              <div class="status-bar-row">
+                <div class="status-bar-label">
+                  <span class="status-bar-dot" style="background:${st.color}"></span>
+                  <span>${escapeHTML(st.name)}</span>
+                </div>
+                <div class="status-bar-track">
+                  <div class="status-bar-fill" style="width:${pct}%; background:${st.color}"></div>
+                </div>
+                <div class="status-bar-count">${count}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      <div class="dash-panel">
+        <h3>Recent activity <span class="small">live</span></h3>
+        ${renderActivityListHTML(state.data.activity.slice(0, 20))}
+      </div>
+    </div>
+
+    <div class="dash-panel">
+      <h3>Arriving this week <span class="small">next 7 days</span></h3>
+      ${upcoming.length === 0 ? `
+        <div class="no-activity">No shipments due in the next 7 days.</div>
+      ` : `
+        <div class="shipment-list" id="upcomingList">
+          ${upcoming.sort((a,b) => a.eta - b.eta).slice(0, 8).map(s => renderShipmentRowHTML(s)).join('')}
+        </div>
+      `}
+    </div>
+  `;
+
+  document.getElementById('mainContent').innerHTML = html;
+  document.getElementById('newShipmentBtn').addEventListener('click', () => openShipmentModal());
+  attachActivityHandlers();
+  attachShipmentRowHandlers();
+}
+
+function renderActivityListHTML(items) {
+  if (items.length === 0) {
+    return `<div class="no-activity">No activity yet. Add a shipment to get started.</div>`;
+  }
+  return `<div class="activity-list">${items.map(a => {
+    const initials = (a.userName || a.userEmail || '?').slice(0, 2);
+    let actionText = '';
+    if (a.action === 'create') actionText = `created ${a.mode === 'sea' ? 'sea' : 'air'} shipment`;
+    else if (a.action === 'update') actionText = `updated`;
+    else if (a.action === 'delete') actionText = `deleted shipment`;
+    else if (a.action === 'status') actionText = `changed status to <strong style="color:${a.newColor || 'inherit'}">${escapeHTML(a.newStatus || '')}</strong>`;
+    else actionText = a.action;
+    return `
+      <div class="activity-item" data-shipment-id="${a.shipmentId || ''}">
+        <div class="activity-avatar" style="background:${a.userColor || '#888'}">${escapeHTML(initials)}</div>
+        <div style="flex:1; min-width:0;">
+          <div class="activity-text">
+            <span class="who">${escapeHTML(a.userName || a.userEmail)}</span>
+            <span class="what"> ${actionText} </span>
+            ${a.jobRef ? `<span class="ref">${escapeHTML(a.jobRef)}</span>` : ''}
+          </div>
+          ${a.summary ? `<div class="activity-text" style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">${escapeHTML(a.summary)}</div>` : ''}
+          <div class="activity-time">${formatRelative(a.timestamp)}</div>
+        </div>
+      </div>
+    `;
+  }).join('')}</div>`;
+}
+
+function attachActivityHandlers() {
+  document.querySelectorAll('.activity-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.shipmentId;
+      if (id && state.data.shipments[id]) {
+        state.ui.selectedId = id;
+        saveUi();
+        renderDetail();
+        updatePresence(id);
+      }
+    });
+  });
+}
+
+/* =========================================================
+   RENDERING — SHIPMENT PAGE
+   ========================================================= */
+function renderShipmentPage(mode) {
+  const titles = {
+    sea: { name: 'Sea Freight', sub: 'Ocean shipments — bills of lading, vessels, containers, ports.' },
+    air: { name: 'Air Freight', sub: 'Air shipments — air waybills, flights, airports.' },
+    all: { name: 'All Shipments', sub: 'Every shipment across sea and air.' },
+  };
+  const t = titles[mode];
+  const list = applySearch(shipmentsByMode(mode));
+
+  document.getElementById('mainContent').innerHTML = `
+    <div class="page-header">
+      <div class="page-title">
+        <h1>${t.name}</h1>
+        <p>${t.sub}</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn btn-primary" id="newShipmentBtn">${ICONS.plus} New ${mode === 'all' ? 'Shipment' : (mode === 'sea' ? 'Sea Shipment' : 'Air Shipment')}</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <span class="toolbar-label">Group by</span>
+      <select class="select-mini" id="groupBySelect">
+        <option value="status" ${state.ui.groupBy === 'status' ? 'selected' : ''}>Status</option>
+        <option value="carrier" ${state.ui.groupBy === 'carrier' ? 'selected' : ''}>Carrier</option>
+        <option value="destination" ${state.ui.groupBy === 'destination' ? 'selected' : ''}>Destination</option>
+        <option value="origin" ${state.ui.groupBy === 'origin' ? 'selected' : ''}>Origin</option>
+        <option value="consignee" ${state.ui.groupBy === 'consignee' ? 'selected' : ''}>Consignee</option>
+        <option value="etaMonth" ${state.ui.groupBy === 'etaMonth' ? 'selected' : ''}>ETA Month</option>
+        <option value="none" ${state.ui.groupBy === 'none' ? 'selected' : ''}>None (flat list)</option>
+      </select>
+      <div style="margin-left:auto; font-size: 12px; color: var(--text-muted);">
+        Showing ${list.length} shipment${list.length === 1 ? '' : 's'}
+      </div>
+    </div>
+
+    <div id="shipmentListContainer">${renderShipmentListHTML(list)}</div>
+  `;
+
+  document.getElementById('newShipmentBtn').addEventListener('click', () => openShipmentModal(null, mode === 'all' ? 'sea' : mode));
+  document.getElementById('groupBySelect').addEventListener('change', e => {
+    state.ui.groupBy = e.target.value;
+    saveUi();
+    renderShipmentPage(mode);
+  });
+  attachShipmentRowHandlers();
+}
+
+function renderShipmentListHTML(list) {
+  if (list.length === 0) {
+    return `
+      <div class="empty-list">
+        ${ICONS.inbox}
+        <h3>${state.ui.search ? 'No matches' : 'No shipments yet'}</h3>
+        <p>${state.ui.search ? 'Try a different search term.' : 'Click "New Shipment" to record your first one.'}</p>
+      </div>
+    `;
+  }
+  const groups = groupShipments(list, state.ui.groupBy);
+  return groups.map(g => {
+    let groupBadge = '';
+    if (state.ui.groupBy === 'status') {
+      const st = state.data.statuses[g.key];
+      if (st) groupBadge = `<span class="status-bar-dot" style="background:${st.color}; width:10px; height:10px;"></span>`;
+    }
+    return `
+      <div class="group-section" data-group-key="${escapeHTML(g.key)}">
+        <div class="group-header" data-group-toggle="${escapeHTML(g.key)}">
+          <span class="group-chevron">${ICONS.caret}</span>
+          <span class="group-title">${groupBadge}${escapeHTML(g.label)}</span>
+          <span class="group-count">${g.items.length}</span>
+        </div>
+        <div class="group-body">
+          <div class="shipment-list">
+            ${g.items.map(s => renderShipmentRowHTML(s)).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderShipmentRowHTML(s) {
+  const st = getStatus(s.status);
+  const wb = s.mode === 'sea' ? (s.mbl || s.hbl || s.waybill) : (s.mawb || s.hawb || s.waybill);
+  const today = todayStart();
+  const isOverdue = s.eta && s.eta < today && !['st_delivered', 'st_cancelled'].includes(s.status);
+  const isSoon = s.eta && s.eta >= today && s.eta < today + 3 * 86400000 && !['st_delivered', 'st_cancelled'].includes(s.status);
+
+  // Viewing presence on this shipment
+  const viewers = Object.entries(state.data.presence || {})
+    .filter(([id, p]) => id !== state.identity.id && p.viewing === s.id);
+
+  const viewerHtml = viewers.slice(0, 3).map(([id, p]) =>
+    `<div class="presence-avatar" style="background:${p.color || '#888'}" title="${escapeHTML(p.name)}">${escapeHTML((p.name || '?').slice(0, 2))}</div>`
+  ).join('');
+
+  return `
+    <div class="shipment-row ${state.ui.selectedId === s.id ? 'selected' : ''}" data-id="${s.id}">
+      <div class="mode-pill">${s.mode === 'sea' ? ICONS.ship : ICONS.plane} ${s.mode}</div>
+      <div class="ref-block">
+        <div class="ref-job">${escapeHTML(s.jobRef || '—')}</div>
+        <div class="ref-waybill">${escapeHTML(wb || 'No waybill')}</div>
+      </div>
+      <div class="route">
+        <span class="city">${escapeHTML(s.origin || '—')}</span>
+        <span class="arrow">${ICONS.arrow}</span>
+        <span class="city">${escapeHTML(s.destination || '—')}</span>
+      </div>
+      <div class="parties">
+        <div class="party-name">${escapeHTML(s.consignee || s.shipper || '—')}</div>
+        <div class="party-label">${s.consignee ? 'Consignee' : (s.shipper ? 'Shipper' : '')}${s.carrier ? ' · ' + escapeHTML(s.carrier) : ''}</div>
+      </div>
+      <div class="eta-block">
+        <div class="eta-date ${isOverdue ? 'overdue' : (isSoon ? 'soon' : '')}">${formatDateShort(s.eta)}</div>
+        <div class="eta-label">ETA</div>
+      </div>
+      <div class="status-pill" style="background:${st.color}22; color:${st.color}">
+        <span class="pill-dot" style="background:${st.color}"></span>${escapeHTML(st.name)}
+      </div>
+      <div class="row-presence">${viewerHtml}</div>
+    </div>
+  `;
+}
+
+function attachShipmentRowHandlers() {
+  document.querySelectorAll('.shipment-row').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.id;
+      state.ui.selectedId = state.ui.selectedId === id ? null : id;
+      saveUi();
+      renderDetail();
+      updatePresence(state.ui.selectedId);
+      renderShipmentList();
+    });
+  });
+  document.querySelectorAll('.group-header').forEach(el => {
+    el.addEventListener('click', () => {
+      const section = el.parentElement;
+      section.classList.toggle('collapsed');
+      el.classList.toggle('collapsed');
+    });
+  });
+}
+
+/* =========================================================
+   RENDERING — DETAIL PANE
+   ========================================================= */
+function renderDetail() {
+  const existing = document.querySelector('.detail-pane');
+  if (existing) existing.remove();
+  const app = document.getElementById('app');
+  if (!state.ui.selectedId) {
+    app.classList.remove('detail-open');
+    return;
+  }
+  const s = state.data.shipments[state.ui.selectedId];
+  if (!s) {
+    state.ui.selectedId = null;
+    saveUi();
+    app.classList.remove('detail-open');
+    return;
+  }
+  app.classList.add('detail-open');
+
+  const pane = document.createElement('aside');
+  pane.className = 'detail-pane';
+  pane.innerHTML = renderDetailHTML(s);
+  app.appendChild(pane);
+  attachDetailHandlers(s);
+  renderDetailPresence();
+}
+
+function renderDetailHTML(s) {
+  const st = getStatus(s.status);
+  const activity = state.data.activity.filter(a => a.shipmentId === s.id).slice(0, 30);
+
+  const seaFields = `
+    <div class="detail-section-header">Sea Freight Details</div>
+    <div class="detail-grid">
+      <div class="detail-field">
+        <span class="detail-field-label">Master B/L (MBL)</span>
+        <input class="detail-field-input mono" data-field="mbl" value="${escapeHTML(s.mbl || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">House B/L (HBL)</span>
+        <input class="detail-field-input mono" data-field="hbl" value="${escapeHTML(s.hbl || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Container No</span>
+        <input class="detail-field-input mono" data-field="containerNo" value="${escapeHTML(s.containerNo || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Container Type</span>
+        <select class="detail-field-input" data-field="containerType">
+          <option value="">—</option>
+          ${["20'", "40'", "40' HC", "45' HC", 'LCL', 'FCL'].map(t => `<option value="${t}" ${s.containerType === t ? 'selected' : ''}>${t}</option>`).join('')}
+        </select>
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Vessel Name</span>
+        <input class="detail-field-input" data-field="vesselName" value="${escapeHTML(s.vesselName || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Voyage Number</span>
+        <input class="detail-field-input mono" data-field="voyageNumber" value="${escapeHTML(s.voyageNumber || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Port of Loading (POL)</span>
+        <input class="detail-field-input" data-field="pol" value="${escapeHTML(s.pol || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Port of Discharge (POD)</span>
+        <input class="detail-field-input" data-field="pod" value="${escapeHTML(s.pod || '')}" />
+      </div>
+    </div>
+  `;
+
+  const airFields = `
+    <div class="detail-section-header">Air Freight Details</div>
+    <div class="detail-grid">
+      <div class="detail-field">
+        <span class="detail-field-label">Master AWB (MAWB)</span>
+        <input class="detail-field-input mono" data-field="mawb" value="${escapeHTML(s.mawb || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">House AWB (HAWB)</span>
+        <input class="detail-field-input mono" data-field="hawb" value="${escapeHTML(s.hawb || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Flight Number</span>
+        <input class="detail-field-input mono" data-field="flightNumber" value="${escapeHTML(s.flightNumber || '')}" />
+      </div>
+      <div class="detail-field">
+        <span class="detail-field-label">Chargeable Weight (kg)</span>
+        <input class="detail-field-input" type="number" data-field="chargeableWeight" value="${escapeHTML(s.chargeableWeight || '')}" />
+      </div>
+    </div>
+  `;
+
+  const created = formatDate(s.createdAt);
+  const updated = formatRelative(s.updatedAt);
+
+  return `
+    <div class="detail-header">
+      <div class="detail-header-info">
+        <h2>${escapeHTML(s.jobRef || 'Untitled')}</h2>
+        <div class="sub">${s.mode === 'sea' ? 'Sea Freight' : 'Air Freight'} · ${escapeHTML(getStatus(s.status).name)}</div>
+      </div>
+      <div class="detail-header-actions">
+        <div class="detail-presence" id="detailPresence" style="display:none;"></div>
+        <button class="btn-icon-mini danger" id="detailDelete" title="Delete shipment">${ICONS.trash}</button>
+        <button class="btn-icon-mini" id="detailClose" title="Close">${ICONS.x}</button>
+      </div>
+    </div>
+    <div class="detail-body">
+      <div class="detail-section-header">Core Information</div>
+      <div class="detail-grid">
+        <div class="detail-field">
+          <span class="detail-field-label">Job Reference</span>
+          <input class="detail-field-input mono" data-field="jobRef" value="${escapeHTML(s.jobRef || '')}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Status</span>
+          <select class="detail-field-input" data-field="status">
+            ${getOrderedStatuses().map(st => `<option value="${st.id}" ${s.status === st.id ? 'selected' : ''}>${escapeHTML(st.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Origin</span>
+          <input class="detail-field-input" data-field="origin" value="${escapeHTML(s.origin || '')}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Destination</span>
+          <input class="detail-field-input" data-field="destination" value="${escapeHTML(s.destination || '')}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Shipper</span>
+          <input class="detail-field-input" data-field="shipper" value="${escapeHTML(s.shipper || '')}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Consignee</span>
+          <input class="detail-field-input" data-field="consignee" value="${escapeHTML(s.consignee || '')}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Carrier</span>
+          <input class="detail-field-input" data-field="carrier" value="${escapeHTML(s.carrier || '')}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Generic Waybill</span>
+          <input class="detail-field-input mono" data-field="waybill" value="${escapeHTML(s.waybill || '')}" />
+        </div>
+      </div>
+
+      <div class="detail-section-header">Schedule</div>
+      <div class="detail-grid">
+        <div class="detail-field">
+          <span class="detail-field-label">ETD (departure)</span>
+          <input class="detail-field-input" type="date" data-field="etd" value="${tsToDateInput(s.etd)}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">ETA (arrival)</span>
+          <input class="detail-field-input" type="date" data-field="eta" value="${tsToDateInput(s.eta)}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Actual Arrival (ATA)</span>
+          <input class="detail-field-input" type="date" data-field="ata" value="${tsToDateInput(s.ata)}" />
+        </div>
+        <div class="detail-field"></div>
+      </div>
+
+      <div class="detail-section-header">Cargo</div>
+      <div class="detail-grid">
+        <div class="detail-field">
+          <span class="detail-field-label">Weight (kg)</span>
+          <input class="detail-field-input" type="number" step="0.01" data-field="weight" value="${escapeHTML(s.weight || '')}" />
+        </div>
+        <div class="detail-field">
+          <span class="detail-field-label">Pieces</span>
+          <input class="detail-field-input" type="number" data-field="pieces" value="${escapeHTML(s.pieces || '')}" />
+        </div>
+        <div class="detail-field full">
+          <span class="detail-field-label">Value</span>
+          <input class="detail-field-input" data-field="value" value="${escapeHTML(s.value || '')}" placeholder="USD 25,000.00" />
+        </div>
+      </div>
+
+      ${s.mode === 'sea' ? seaFields : airFields}
+
+      <div class="detail-section-header">Remarks</div>
+      <div class="detail-grid">
+        <div class="detail-field full">
+          <textarea class="detail-field-input" data-field="remarks" placeholder="Add notes, follow-ups, exceptions...">${escapeHTML(s.remarks || '')}</textarea>
+        </div>
+      </div>
+
+      <div class="activity-section">
+        <h4>Activity & Follow-ups</h4>
+        ${activity.length === 0 ? `
+          <div style="color: var(--text-muted); font-size: 12px; padding: 8px 0;">No activity yet. Changes you make will be logged here.</div>
+        ` : `
+          <div class="activity-timeline">
+            ${activity.map(a => {
+              const initials = (a.userName || a.userEmail || '?').slice(0, 2);
+              let actionText = '';
+              if (a.action === 'create') actionText = 'created this shipment';
+              else if (a.action === 'delete') actionText = 'deleted this shipment';
+              else if (a.action === 'update') {
+                if (a.changes && a.changes.length) {
+                  actionText = `updated ${a.changes.map(c => c.field).join(', ')}`;
+                } else { actionText = 'updated this shipment'; }
+              }
+              else if (a.action === 'status') actionText = `changed status`;
+              else actionText = a.action;
+              const changesHtml = a.changes ? a.changes.slice(0, 5).map(c =>
+                `<div class="change"><strong>${escapeHTML(prettyField(c.field))}:</strong> ${c.old ? `<span class="old">${escapeHTML(String(c.old))}</span> → ` : ''}<span class="new">${escapeHTML(String(c.new || '—'))}</span></div>`
+              ).join('') : '';
+              return `
+                <div class="timeline-item ${a.action}">
+                  <div class="who"><span style="display:inline-block; width:20px; height:20px; border-radius:50%; background:${a.userColor || '#888'}; color:white; text-align:center; line-height:20px; font-size:10px; font-weight:600; margin-right:6px; vertical-align:middle; text-transform:uppercase;">${escapeHTML(initials)}</span>${escapeHTML(a.userName || a.userEmail)} <span class="what">${actionText}</span></div>
+                  ${changesHtml}
+                  <div class="when">${formatRelative(a.timestamp)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+    </div>
+    <div class="detail-footer">
+      <div class="detail-meta">
+        Created ${created}${s.createdByName ? ` by ${escapeHTML(s.createdByName)}` : ''}<br>
+        Last updated ${updated}${s.updatedByName ? ` by ${escapeHTML(s.updatedByName)}` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function prettyField(f) {
+  const map = {
+    jobRef: 'Job Ref', mbl: 'MBL', hbl: 'HBL', mawb: 'MAWB', hawb: 'HAWB',
+    eta: 'ETA', etd: 'ETD', ata: 'ATA', pol: 'POL', pod: 'POD',
+    containerNo: 'Container No', containerType: 'Container Type',
+    vesselName: 'Vessel', voyageNumber: 'Voyage', flightNumber: 'Flight',
+    chargeableWeight: 'Chargeable Wt',
+  };
+  return map[f] || (f.charAt(0).toUpperCase() + f.slice(1));
+}
+
+function renderDetailPresence() {
+  const pane = document.querySelector('.detail-pane');
+  if (!pane) return;
+  const el = document.getElementById('detailPresence');
+  if (!el) return;
+  const viewers = Object.entries(state.data.presence || {})
+    .filter(([id, p]) => id !== state.identity.id && p.viewing === state.ui.selectedId);
+  if (viewers.length === 0) {
+    el.style.display = 'none';
+    return;
+  }
+  el.style.display = 'flex';
+  el.innerHTML = viewers.slice(0, 3).map(([id, p]) =>
+    `<div class="presence-avatar" style="background:${p.color || '#888'}" title="${escapeHTML(p.name)}">${escapeHTML((p.name || '?').slice(0, 2))}</div>`
+  ).join('') + `<span>viewing</span>`;
+}
+
+function attachDetailHandlers(s) {
+  document.getElementById('detailClose').addEventListener('click', () => {
+    state.ui.selectedId = null;
+    saveUi();
+    renderAll();
+    updatePresence(null);
+  });
+  document.getElementById('detailDelete').addEventListener('click', () => deleteShipment(s.id));
+
+  // Live inline editing — debounced save
+  let saveTimer;
+  let pending = { ...s };
+  let original = { ...s };
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(commit, 500);
+  }
+
+  function commit() {
+    const changes = diffShipments(original, pending);
+    if (changes.length === 0) return;
+    saveShipment(pending, false);
+    logActivity('update', s.id, {
+      jobRef: pending.jobRef,
+      summary: changes.length === 1
+        ? `${prettyField(changes[0].field)}: "${changes[0].old || '—'}" → "${changes[0].new || '—'}"`
+        : `Updated ${changes.length} fields`,
+      changes,
+    });
+    if (changes.some(c => c.field === 'status')) {
+      const newStatus = getStatus(pending.status);
+      logActivity('status', s.id, {
+        jobRef: pending.jobRef,
+        newStatus: newStatus.name,
+        newColor: newStatus.color,
+      });
+    }
+    original = { ...pending };
+  }
+
+  document.querySelectorAll('.detail-field-input').forEach(input => {
+    input.addEventListener('input', e => {
+      const f = e.target.dataset.field;
+      if (!f) return;
+      let v = e.target.value;
+      if (e.target.type === 'date') v = dateInputToTs(v);
+      else if (e.target.type === 'number') v = v === '' ? null : Number(v);
+      pending[f] = v;
+      scheduleSave();
+    });
+    input.addEventListener('blur', commit);
+  });
+}
+
+/* =========================================================
+   SHIPMENT MODAL (CREATE)
+   ========================================================= */
+function openShipmentModal(existingId, defaultMode = 'sea') {
+  const editing = !!existingId;
+  const s = editing ? { ...state.data.shipments[existingId] } : {
+    id: uid(),
+    mode: defaultMode,
+    status: 'st_booked',
+    jobRef: '',
+    waybill: '', mbl: '', hbl: '', mawb: '', hawb: '',
+    origin: '', destination: '', shipper: '', consignee: '', carrier: '',
+    etd: null, eta: null, ata: null,
+    weight: null, pieces: null, value: '', remarks: '',
+    containerNo: '', containerType: '', vesselName: '', voyageNumber: '',
+    pol: '', pod: '',
+    flightNumber: '', chargeableWeight: null,
+  };
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2>${editing ? 'Edit shipment' : 'New shipment'}</h2>
+          <p>Fill in the details below. You can always edit any field later.</p>
+        </div>
+        <button class="btn-icon-mini" id="modalClose">${ICONS.x}</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab ${s.mode === 'sea' ? 'active' : ''}" data-mode="sea">${ICONS.ship} Sea Freight</button>
+        <button class="modal-tab ${s.mode === 'air' ? 'active' : ''}" data-mode="air">${ICONS.plane} Air Freight</button>
+      </div>
+      <div class="modal-body" id="modalBody">${renderShipmentFormHTML(s)}</div>
+      <div class="modal-footer">
+        <div class="left-actions">
+          ${editing ? `<button class="btn btn-secondary" id="modalDelete" style="color: var(--status-hold);">Delete</button>` : ''}
+        </div>
+        <div class="right-actions">
+          <button class="btn btn-secondary" id="modalCancel">Cancel</button>
+          <button class="btn btn-primary" id="modalSave">${editing ? 'Save changes' : 'Create shipment'}</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  let current = s;
+
+  function rerender() {
+    document.getElementById('modalBody').innerHTML = renderShipmentFormHTML(current);
+    attachFormHandlers();
+  }
+
+  function attachFormHandlers() {
+    document.querySelectorAll('#modalBody .form-field input, #modalBody .form-field textarea, #modalBody .form-field select').forEach(el => {
+      el.addEventListener('input', e => {
+        const f = e.target.dataset.field;
+        if (!f) return;
+        let v = e.target.value;
+        if (e.target.type === 'date') v = dateInputToTs(v);
+        else if (e.target.type === 'number') v = v === '' ? null : Number(v);
+        current[f] = v;
+      });
+    });
+  }
+
+  attachFormHandlers();
+
+  overlay.querySelectorAll('.modal-tab').forEach(t => {
+    t.addEventListener('click', () => {
+      overlay.querySelectorAll('.modal-tab').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      current.mode = t.dataset.mode;
+      rerender();
+    });
+  });
+
+  document.getElementById('modalClose').addEventListener('click', close);
+  document.getElementById('modalCancel').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+
+  if (editing) {
+    document.getElementById('modalDelete').addEventListener('click', () => {
+      close();
+      deleteShipment(existingId);
+    });
+  }
+
+  document.getElementById('modalSave').addEventListener('click', () => {
+    if (!current.jobRef || !current.jobRef.trim()) {
+      alert('Please enter a Job Reference.');
+      return;
+    }
+    const isNew = !editing;
+    const original = editing ? state.data.shipments[existingId] : null;
+    saveShipment(current, isNew);
+    if (isNew) {
+      logActivity('create', current.id, {
+        mode: current.mode,
+        jobRef: current.jobRef,
+        summary: `${current.mode === 'sea' ? 'Sea' : 'Air'} shipment from ${current.origin || '—'} to ${current.destination || '—'}`,
+      });
+    } else {
+      const changes = diffShipments(original, current);
+      if (changes.length > 0) {
+        logActivity('update', current.id, {
+          jobRef: current.jobRef,
+          summary: `Updated ${changes.length} field${changes.length === 1 ? '' : 's'}`,
+          changes,
+        });
+      }
+    }
+    close();
+    state.ui.selectedId = current.id;
+    saveUi();
+    renderAll();
+  });
+
+  function close() { overlay.remove(); }
+}
+
+function renderShipmentFormHTML(s) {
+  const seaBlock = `
+    <div class="form-field">
+      <label>Master B/L (MBL)</label>
+      <input type="text" data-field="mbl" value="${escapeHTML(s.mbl || '')}" placeholder="MAEU123456789" />
+    </div>
+    <div class="form-field">
+      <label>House B/L (HBL)</label>
+      <input type="text" data-field="hbl" value="${escapeHTML(s.hbl || '')}" />
+    </div>
+    <div class="form-field">
+      <label>Container No</label>
+      <input type="text" data-field="containerNo" value="${escapeHTML(s.containerNo || '')}" placeholder="MSCU1234567" />
+    </div>
+    <div class="form-field">
+      <label>Container Type</label>
+      <select data-field="containerType">
+        <option value="">—</option>
+        ${["20'", "40'", "40' HC", "45' HC", 'LCL', 'FCL'].map(t => `<option value="${t}" ${s.containerType === t ? 'selected' : ''}>${t}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-field">
+      <label>Vessel Name</label>
+      <input type="text" data-field="vesselName" value="${escapeHTML(s.vesselName || '')}" />
+    </div>
+    <div class="form-field">
+      <label>Voyage Number</label>
+      <input type="text" data-field="voyageNumber" value="${escapeHTML(s.voyageNumber || '')}" />
+    </div>
+    <div class="form-field">
+      <label>Port of Loading (POL)</label>
+      <input type="text" data-field="pol" value="${escapeHTML(s.pol || '')}" />
+    </div>
+    <div class="form-field">
+      <label>Port of Discharge (POD)</label>
+      <input type="text" data-field="pod" value="${escapeHTML(s.pod || '')}" />
+    </div>
+  `;
+  const airBlock = `
+    <div class="form-field">
+      <label>Master AWB (MAWB)</label>
+      <input type="text" data-field="mawb" value="${escapeHTML(s.mawb || '')}" placeholder="123-45678901" />
+    </div>
+    <div class="form-field">
+      <label>House AWB (HAWB)</label>
+      <input type="text" data-field="hawb" value="${escapeHTML(s.hawb || '')}" />
+    </div>
+    <div class="form-field">
+      <label>Flight Number</label>
+      <input type="text" data-field="flightNumber" value="${escapeHTML(s.flightNumber || '')}" placeholder="EK308" />
+    </div>
+    <div class="form-field">
+      <label>Chargeable Weight (kg)</label>
+      <input type="number" step="0.01" data-field="chargeableWeight" value="${escapeHTML(s.chargeableWeight || '')}" />
+    </div>
+  `;
+
+  return `
+    <div class="form-grid">
+      <div class="form-field">
+        <label class="required">Job Reference</label>
+        <input type="text" data-field="jobRef" value="${escapeHTML(s.jobRef || '')}" placeholder="JOB-2025-001" autofocus />
+      </div>
+      <div class="form-field">
+        <label>Status</label>
+        <select data-field="status">
+          ${getOrderedStatuses().map(st => `<option value="${st.id}" ${s.status === st.id ? 'selected' : ''}>${escapeHTML(st.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Origin</label>
+        <input type="text" data-field="origin" value="${escapeHTML(s.origin || '')}" placeholder="Shanghai, CN" />
+      </div>
+      <div class="form-field">
+        <label>Destination</label>
+        <input type="text" data-field="destination" value="${escapeHTML(s.destination || '')}" placeholder="Port Moresby, PG" />
+      </div>
+      <div class="form-field">
+        <label>Shipper</label>
+        <input type="text" data-field="shipper" value="${escapeHTML(s.shipper || '')}" />
+      </div>
+      <div class="form-field">
+        <label>Consignee</label>
+        <input type="text" data-field="consignee" value="${escapeHTML(s.consignee || '')}" />
+      </div>
+      <div class="form-field">
+        <label>Carrier</label>
+        <input type="text" data-field="carrier" value="${escapeHTML(s.carrier || '')}" placeholder="${s.mode === 'sea' ? 'Maersk, MSC...' : 'Qantas, Emirates...'}" />
+      </div>
+      <div class="form-field">
+        <label>Generic Waybill</label>
+        <input type="text" data-field="waybill" value="${escapeHTML(s.waybill || '')}" placeholder="Optional generic reference" />
+      </div>
+      <div class="form-field">
+        <label>ETD</label>
+        <input type="date" data-field="etd" value="${tsToDateInput(s.etd)}" />
+      </div>
+      <div class="form-field">
+        <label>ETA</label>
+        <input type="date" data-field="eta" value="${tsToDateInput(s.eta)}" />
+      </div>
+      <div class="form-field">
+        <label>Weight (kg)</label>
+        <input type="number" step="0.01" data-field="weight" value="${escapeHTML(s.weight || '')}" />
+      </div>
+      <div class="form-field">
+        <label>Pieces</label>
+        <input type="number" data-field="pieces" value="${escapeHTML(s.pieces || '')}" />
+      </div>
+      ${s.mode === 'sea' ? seaBlock : airBlock}
+      <div class="form-field full">
+        <label>Remarks</label>
+        <textarea data-field="remarks" placeholder="Add notes, follow-ups, exceptions...">${escapeHTML(s.remarks || '')}</textarea>
+      </div>
+    </div>
+  `;
+}
+
+/* =========================================================
+   SETTINGS
+   ========================================================= */
+function renderSettings() {
+  const html = `
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Settings</h1>
+        <p>Customize statuses, manage your connection, and adjust app preferences.</p>
+      </div>
+    </div>
+
+    <div class="dash-panel" style="margin-bottom: 14px;">
+      <h3>Status categories <span class="small">${Object.keys(state.data.statuses).length} total</span></h3>
+      <div class="status-manager-list" id="statusManager">
+        ${getOrderedStatuses().map(st => `
+          <div class="status-row-mgr" data-status-id="${st.id}">
+            <div class="color-dot-input" style="background:${st.color}" data-action="picker"></div>
+            <input type="text" value="${escapeHTML(st.name)}" data-action="name" />
+            <button class="btn-icon-mini danger" data-action="delete">${ICONS.trash}</button>
+          </div>
+        `).join('')}
+      </div>
+      <button class="btn btn-secondary" id="addStatusBtn">${ICONS.plus} Add status</button>
+    </div>
+
+    <div class="dash-panel" style="margin-bottom: 14px;">
+      <h3>Connection</h3>
+      <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 14px;">
+        ${state.mode === 'firebase' ? `Connected to Firebase project <strong style="color: var(--text)">${escapeHTML(state.firebaseConfig.projectId || state.firebaseConfig.authDomain)}</strong>. Live multi-user sync is active.` : 'Running in local mode. Data is saved only in this browser.'}
+      </p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        ${state.mode === 'firebase'
+          ? `<button class="btn btn-secondary" id="reconfigBtn">Update Firebase config</button>
+             <button class="btn btn-secondary" id="switchToLocalBtn">Switch to local mode</button>`
+          : `<button class="btn btn-primary" id="setupFirebaseBtn">Set up Firebase</button>`}
+      </div>
+    </div>
+
+    <div class="dash-panel">
+      <h3>Danger zone</h3>
+      <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 14px;">Permanently remove data. There's no undo.</p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        ${state.mode === 'local' ? `<button class="btn btn-danger" id="clearAllBtn">Delete all local data</button>` : `<button class="btn btn-danger" id="clearAllBtn">Delete all shipments</button>`}
+      </div>
+    </div>
+  `;
+
+  document.getElementById('mainContent').innerHTML = html;
+  attachSettingsHandlers();
+}
+
+function attachSettingsHandlers() {
+  // Status name editing
+  document.querySelectorAll('.status-row-mgr').forEach(row => {
+    const id = row.dataset.statusId;
+    const nameInput = row.querySelector('[data-action="name"]');
+    let saveTimer;
+    nameInput.addEventListener('input', e => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        const st = { ...state.data.statuses[id], name: e.target.value };
+        saveStatus(st);
+      }, 400);
+    });
+    row.querySelector('[data-action="picker"]').addEventListener('click', e => {
+      e.stopPropagation();
+      showColorPicker(e.currentTarget, state.data.statuses[id].color, color => {
+        const st = { ...state.data.statuses[id], color };
+        saveStatus(st);
+        e.currentTarget.style.background = color;
+        renderAll();
+      });
+    });
+    row.querySelector('[data-action="delete"]').addEventListener('click', () => {
+      deleteStatus(id);
+    });
+  });
+
+  document.getElementById('addStatusBtn').addEventListener('click', () => {
+    const id = 'st_' + uid();
+    const order = Math.max(...Object.values(state.data.statuses).map(s => s.order || 0)) + 1;
+    saveStatus({ id, name: 'New status', color: STATUS_COLOR_PALETTE[order % STATUS_COLOR_PALETTE.length], order });
+    setTimeout(() => {
+      const el = document.querySelector(`[data-status-id="${id}"] [data-action="name"]`);
+      if (el) { el.focus(); el.select(); }
+    }, 50);
+    renderAll();
+  });
+
+  const setupBtn = document.getElementById('setupFirebaseBtn');
+  if (setupBtn) setupBtn.addEventListener('click', () => {
+    if (confirm('Set up Firebase now? You\'ll need your firebaseConfig handy. Your local data stays here.')) {
+      localStorage.removeItem(LS_KEYS.config);
+      cleanup();
+      location.reload();
+    }
+  });
+
+  const reconfigBtn = document.getElementById('reconfigBtn');
+  if (reconfigBtn) reconfigBtn.addEventListener('click', () => {
+    if (confirm('Update Firebase config? You\'ll be taken back to the setup screen.')) {
+      localStorage.removeItem(LS_KEYS.config);
+      cleanup();
+      location.reload();
+    }
+  });
+
+  const switchLocal = document.getElementById('switchToLocalBtn');
+  if (switchLocal) switchLocal.addEventListener('click', () => {
+    if (confirm('Switch to local mode? You will stop syncing with other users but your Firebase data remains in the cloud.')) {
+      localStorage.removeItem(LS_KEYS.config);
+      cleanup();
+      location.reload();
+    }
+  });
+
+  document.getElementById('clearAllBtn').addEventListener('click', () => {
+    if (state.mode === 'local') {
+      if (confirm('Delete all local data? This cannot be undone.')) {
+        localStorage.removeItem(LS_KEYS.localData);
+        state.data.shipments = {};
+        state.data.activity = [];
+        renderAll();
+      }
+    } else {
+      if (confirm('Delete ALL shipments in this Firebase project? This affects all users and cannot be undone.')) {
+        state.db.ref('shipments').remove();
+        state.db.ref('activity').remove();
+      }
+    }
+  });
+}
+
+function showColorPicker(anchor, current, onPick) {
+  const existing = document.querySelector('.color-picker-pop');
+  if (existing) existing.remove();
+  const pop = document.createElement('div');
+  pop.className = 'color-picker-pop';
+  pop.style.cssText = 'position: absolute; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 8px; box-shadow: var(--shadow-lg); z-index: 50; display: flex; gap: 4px; flex-wrap: wrap; max-width: 220px;';
+  STATUS_COLOR_PALETTE.forEach(c => {
+    const d = document.createElement('div');
+    d.style.cssText = `width: 26px; height: 26px; border-radius: 50%; background: ${c}; cursor: pointer; border: 2px solid ${current === c ? 'var(--text)' : 'transparent'};`;
+    d.addEventListener('click', () => { onPick(c); pop.remove(); });
+    pop.appendChild(d);
+  });
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.top = (r.bottom + 6) + 'px';
+  pop.style.left = r.left + 'px';
+  setTimeout(() => {
+    document.addEventListener('click', function close(e) {
+      if (!pop.contains(e.target) && e.target !== anchor) {
+        pop.remove();
+        document.removeEventListener('click', close);
+      }
+    });
+  }, 0);
+}
+
+/* =========================================================
+   WELCOME SCREEN — SETUP FLOW
+   ========================================================= */
+function showWelcomeStep(step) {
+  document.getElementById('welcomeStep1').style.display = step === 1 ? 'block' : 'none';
+  document.getElementById('welcomeStep2').style.display = step === 2 ? 'block' : 'none';
+}
+
+function renderColorPick() {
+  const html = COLORS.map((c, i) => `<button class="color-swatch ${i === 0 ? 'selected' : ''}" data-color="${c}" style="background: ${c}"></button>`).join('');
+  document.getElementById('colorPick').innerHTML = html;
+  document.querySelectorAll('#colorPick .color-swatch').forEach(s => {
+    s.addEventListener('click', () => {
+      document.querySelectorAll('#colorPick .color-swatch').forEach(x => x.classList.remove('selected'));
+      s.classList.add('selected');
+    });
+  });
+}
+
+function getPickedColor() {
+  const sel = document.querySelector('#colorPick .color-swatch.selected');
+  return sel ? sel.dataset.color : COLORS[0];
+}
+
+function setupWelcomeHandlers() {
+  // Tabs
+  document.querySelectorAll('.welcome-tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.welcome-tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.welcome-tab-content').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.querySelector(`[data-content="${t.dataset.tab}"]`).classList.add('active');
+    });
+  });
+
+  document.getElementById('saveFirebaseConfig').addEventListener('click', () => {
+    const text = document.getElementById('firebaseConfigPaste').value;
+    const cfg = parseFirebaseConfig(text);
+    const err = validateFirebaseConfig(cfg);
+    if (err) {
+      alert(err);
+      return;
+    }
+    state.firebaseConfig = cfg;
+    state.mode = 'firebase';
+    lsSet(LS_KEYS.config, cfg);
+    showWelcomeStep(2);
+  });
+
+  document.getElementById('skipToLocal').addEventListener('click', () => {
+    document.querySelector('[data-tab="local"]').click();
+  });
+
+  document.getElementById('useLocalMode').addEventListener('click', () => {
+    state.mode = 'local';
+    showWelcomeStep(2);
+  });
+
+  document.getElementById('backToSetup').addEventListener('click', () => {
+    showWelcomeStep(1);
+  });
+
+  const nameInput = document.getElementById('identityName');
+  const emailInput = document.getElementById('identityEmail');
+  const enterBtn = document.getElementById('enterApp');
+  function check() {
+    enterBtn.disabled = !nameInput.value.trim() || !emailInput.value.trim() || !/.+@.+\..+/.test(emailInput.value);
+  }
+  nameInput.addEventListener('input', check);
+  emailInput.addEventListener('input', check);
+
+  enterBtn.addEventListener('click', async () => {
+    const identity = {
+      id: 'user_' + Math.abs(hashString(emailInput.value.trim().toLowerCase())).toString(36),
+      name: nameInput.value.trim(),
+      email: emailInput.value.trim().toLowerCase(),
+      color: getPickedColor(),
+    };
+    state.identity = identity;
+    lsSet(LS_KEYS.identity, identity);
+
+    if (state.mode === 'firebase') {
+      const ok = await initFirebase(state.firebaseConfig);
+      if (!ok) return;
+    }
+
+    document.getElementById('welcomeScreen').style.display = 'none';
+    document.getElementById('app').style.display = 'grid';
+
+    subscribeData();
+    if (state.mode === 'firebase') registerPresence();
+
+    // Restore last view if any
+    const savedUi = lsGet(LS_KEYS.ui);
+    if (savedUi) Object.assign(state.ui, savedUi);
+    renderAll();
+  });
+
+  renderColorPick();
+}
+
+function hashString(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = (h << 5) - h + s.charCodeAt(i);
+    h |= 0;
+  }
+  return h;
+}
+
+/* =========================================================
+   THEME
+   ========================================================= */
+function applyTheme(t) {
+  state.ui.theme = t;
+  document.documentElement.setAttribute('data-theme', t);
+  lsSet(LS_KEYS.theme, t);
+  const icon = document.getElementById('themeIcon');
+  if (icon) {
+    icon.outerHTML = (t === 'dark' ? ICONS.sun : ICONS.moon).replace('<svg', '<svg id="themeIcon"');
+  }
+}
+
+/* =========================================================
+   CLEANUP
+   ========================================================= */
+function cleanup() {
+  if (state.presenceTimer) clearInterval(state.presenceTimer);
+  state.unsubscribers.forEach(u => { try { u(); } catch {} });
+  if (state.mode === 'firebase' && state.db && state.identity) {
+    state.db.ref('presence/' + state.identity.id).remove().catch(() => {});
+  }
+}
+
+window.addEventListener('beforeunload', cleanup);
+
+/* =========================================================
+   GLOBAL HANDLERS
+   ========================================================= */
+function wireGlobalHandlers() {
+  document.getElementById('globalSearch').addEventListener('input', e => {
+    state.ui.search = e.target.value;
+    if (state.ui.view === 'sea' || state.ui.view === 'air' || state.ui.view === 'all') {
+      renderShipmentPage(state.ui.view);
+    }
+  });
+
+  document.getElementById('themeBtn').addEventListener('click', () => {
+    applyTheme(state.ui.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  // Click shipment row from anywhere to open edit modal on double-click
+  document.addEventListener('dblclick', e => {
+    const row = e.target.closest('.shipment-row');
+    if (row) {
+      openShipmentModal(row.dataset.id);
+    }
+  });
+
+  // Keyboard
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const modal = document.querySelector('.modal-overlay');
+      if (modal) { modal.remove(); return; }
+      if (state.ui.selectedId) {
+        state.ui.selectedId = null;
+        saveUi();
+        renderAll();
+        updatePresence(null);
+      }
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      e.preventDefault();
+      document.getElementById('globalSearch').focus();
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'n') {
+      e.preventDefault();
+      openShipmentModal();
+    }
+  });
+}
+
+/* =========================================================
+   BOOT
+   ========================================================= */
+async function boot() {
+  // Restore theme
+  const savedTheme = lsGet(LS_KEYS.theme) || 'light';
+  applyTheme(savedTheme);
+
+  setupWelcomeHandlers();
+
+  // Already configured + identified?
+  const savedConfig = lsGet(LS_KEYS.config);
+  const savedIdentity = lsGet(LS_KEYS.identity);
+
+  if (savedIdentity) {
+    state.identity = savedIdentity;
+    if (savedConfig) {
+      state.firebaseConfig = savedConfig;
+      state.mode = 'firebase';
+      const ok = await initFirebase(savedConfig);
+      if (!ok) {
+        localStorage.removeItem(LS_KEYS.config);
+        return;
+      }
+      registerPresence();
+    } else {
+      state.mode = 'local';
+    }
+
+    document.getElementById('welcomeScreen').style.display = 'none';
+    document.getElementById('app').style.display = 'grid';
+    wireGlobalHandlers();
+    subscribeData();
+
+    const savedUi = lsGet(LS_KEYS.ui);
+    if (savedUi) Object.assign(state.ui, savedUi);
+  } else {
+    wireGlobalHandlers();
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
